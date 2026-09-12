@@ -1,0 +1,123 @@
+# Molitva nginx gateway
+
+Docker Compose gateway for the Molitva backend. It publishes the API and four
+isolated S3 backends below `api.molitvavoina.ru`, and Grafana at
+`monitoring.molitvavoina.ru`. It redirects HTTP to HTTPS, obtains one Let's Encrypt
+certificate for the two configured public names and renews it automatically.
+
+A frontend virtual host is already prepared. Until its real domain is known it
+uses the non-routable `frontend.invalid` placeholder and does not add that name
+to the Let's Encrypt request.
+
+## Prerequisites
+
+- DNS `A`/`AAAA` records for `api.molitvavoina.ru` and
+  `monitoring.molitvavoina.ru` point to this server.
+- TCP ports 80 and 443 are reachable from the Internet. Port 80 must remain
+  reachable for the HTTP-01 renewal challenge.
+- The shared Docker network exists and the sibling Compose projects are joined
+  to it. Their current default is `molitva-backend`:
+
+  ```sh
+  docker network inspect molitva-backend >/dev/null 2>&1 || docker network create molitva-backend
+  ```
+
+## Start
+
+Copy `.env.example` to `.env` only when defaults need to be changed. Setting
+`CERTBOT_EMAIL` is recommended, but issuance also works without it.
+
+```sh
+docker compose up -d --build
+```
+
+On a clean installation nginx first starts with a one-day self-signed
+placeholder. The `certbot-init` service then obtains the real certificate via
+the shared webroot. Nginx detects it and reloads automatically. The
+`certbot-renew` service checks twice a day and Certbot renews certificates when
+they enter the renewal window. If certificate files disappear, it issues them
+again; missing files are detected at the shorter retry interval.
+
+For a rate-limit-safe test, set `CERTBOT_STAGING=1`. Change it back to `0`,
+remove the staging certificate volume, and restart the stack for production.
+
+## Default upstreams
+
+| Service              | Docker upstream  | Public routes                                                                       |
+| -------------------- | ---------------- | ----------------------------------------------------------------------------------- |
+| Identity             | `identity:3000`  | `/api/v1/auth`, `/api/v1/me`, `/api/v1/dioceses`, identity admin resources, JWKS    |
+| Community            | `community:3001` | `/v1`                                                                               |
+| Content              | `content:3002`   | catalog/CMS/legal/contact routes under `/api/v1`                                    |
+| Prayer               | `prayer:3003`    | sessions/assets/moderation/invitations/reports under `/api/v1`                      |
+| Media/SFU            | external         | served directly by `https://media.molitvavoina.ru`                                  |
+| Media callback       | `prayer:3003`    | exact path `/internal/v1/media/record`; JSON password is verified by Prayer         |
+| Grafana              | `grafana:3000`   | all requests on `monitoring.molitvavoina.ru`                                        |
+
+## Object storage
+
+| Public bucket prefix                           | Private upstream       | Default upload limit |
+| ---------------------------------------------- | ---------------------- | -------------------- |
+| `https://api.molitvavoina.ru/identity/...`          | `identity-minio:9000`  | 10 MiB               |
+| `https://api.molitvavoina.ru/content/...`           | `content-minio:9000`   | 50 MiB               |
+| `https://api.molitvavoina.ru/community-private/...` | `community-minio:9000` | 50 MiB               |
+| `https://api.molitvavoina.ru/prayer-assets/...`     | `prayer-minio:9000`    | 10 MiB               |
+
+The visible prefix is not an extra gateway prefix: it is the actual bucket name
+included in an S3 path-style URL. Nginx sends the complete path to MinIO without
+rewriting it, which keeps the SigV4 signature valid. Set the same public endpoint
+for all four services and keep path-style addressing enabled:
+
+```dotenv
+IDENTITY_S3_PUBLIC_ENDPOINT=https://api.molitvavoina.ru
+IDENTITY_S3_FORCE_PATH_STYLE=true
+CONTENT_S3_PUBLIC_ENDPOINT=https://api.molitvavoina.ru
+S3_FORCE_PATH_STYLE=true
+COMMUNITY_S3_PUBLIC_ENDPOINT=https://api.molitvavoina.ru
+COMMUNITY_S3_FORCE_PATH_STYLE=true
+PRAYER_S3_PUBLIC_ENDPOINT=https://api.molitvavoina.ru
+PRAYER_S3_FORCE_PATH_STYLE=true
+```
+
+`IDENTITY_STORAGE_BUCKET`, `CONTENT_STORAGE_BUCKET`,
+`COMMUNITY_STORAGE_BUCKET` and `PRAYER_STORAGE_BUCKET` in the gateway must
+exactly match the respective service bucket values. Do not put the bucket name
+into `*_S3_PUBLIC_ENDPOINT`: the S3 client appends it while signing the request.
+Set `STORAGE_CORS_ORIGINS` to the exact browser frontend origin; every MinIO
+receives it as `MINIO_API_CORS_ALLOW_ORIGIN` for presigned uploads.
+
+Only the MinIO S3 port is proxied. The console ports are not published by this
+gateway. Storage access logs deliberately omit the query string and
+authorization header, request buffering and response caching are disabled, and
+only `GET`, `HEAD`, `PUT` and CORS `OPTIONS` are accepted.
+
+Every upstream, bucket prefix, domain, published port, image and renewal interval can be
+overridden in `.env`; Compose uses the documented default when a variable is
+absent. Public access to `/internal`, `/api/v1/internal`, `/metrics` and service
+JWKS is blocked at the gateway. The Identity access-token JWKS remains public
+at `/.well-known/jwks.json`.
+
+## Enable the frontend
+
+Set only these values in `.env`:
+
+```dotenv
+FRONTEND_DOMAIN=example.ru
+FRONTEND_UPSTREAM=frontend:3000
+```
+
+Then apply the change with `docker compose up -d --build`. The frontend vhost
+will start proxying immediately, while `certbot-init` automatically expands the
+existing certificate to include the new domain. Its DNS record and ports 80/443
+must already point to this server before applying the change.
+
+## Operations
+
+```sh
+docker compose ps
+docker compose logs -f nginx certbot-init certbot-renew
+docker compose exec nginx nginx -t
+docker compose run --rm --entrypoint certbot certbot-renew certificates
+```
+
+Certificate state is stored in the `letsencrypt` named volume. Do not remove
+that volume during ordinary upgrades.

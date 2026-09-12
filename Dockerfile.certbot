@@ -1,0 +1,6 @@
+ARG CERTBOT_BASE_IMAGE=certbot/certbot:latest
+FROM ${CERTBOT_BASE_IMAGE}
+
+COPY --chmod=0755 scripts/certbot.sh /scripts/certbot.sh
+
+ENTRYPOINT ["/bin/sh", "/scripts/certbot.sh"]

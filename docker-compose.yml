@@ -1,0 +1,129 @@
+name: molitva-nginx
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  labels:
+    logging.molitva.enabled: "true"
+  logging:
+    driver: json-file
+    options:
+      max-size: "${DOCKER_LOG_MAX_SIZE:-10m}"
+      max-file: "${DOCKER_LOG_MAX_FILE:-5}"
+
+x-certbot-environment: &certbot-environment
+  API_DOMAIN: ${API_DOMAIN:-api.molitvavoina.ru}
+  MONITORING_DOMAIN: ${MONITORING_DOMAIN:-monitoring.molitvavoina.ru}
+  FRONTEND_DOMAIN: ${FRONTEND_DOMAIN:-frontend.invalid}
+  CERTBOT_CERT_NAME: ${CERTBOT_CERT_NAME:-molitvavoina}
+  CERTBOT_EMAIL: ${CERTBOT_EMAIL:-}
+  CERTBOT_STAGING: ${CERTBOT_STAGING:-0}
+  CERTBOT_RETRY_INTERVAL: ${CERTBOT_RETRY_INTERVAL:-60}
+  CERTBOT_RENEW_INTERVAL: ${CERTBOT_RENEW_INTERVAL:-43200}
+
+x-certbot-service: &certbot-service
+  build:
+    context: .
+    dockerfile: Dockerfile.certbot
+    args:
+      CERTBOT_BASE_IMAGE: ${CERTBOT_BASE_IMAGE:-certbot/certbot:latest}
+  image: ${CERTBOT_IMAGE:-molitva-certbot:local}
+  entrypoint: ["/bin/sh", "/scripts/certbot.sh"]
+  volumes:
+    - letsencrypt:/etc/letsencrypt
+    - certbot_www:/var/www/certbot
+  networks:
+    - molitva
+
+services:
+  nginx:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:-nginx:stable-alpine}
+    image: ${NGINX_IMAGE:-molitva-nginx:local}
+    environment:
+      API_DOMAIN: ${API_DOMAIN:-api.molitvavoina.ru}
+      MONITORING_DOMAIN: ${MONITORING_DOMAIN:-monitoring.molitvavoina.ru}
+      FRONTEND_DOMAIN: ${FRONTEND_DOMAIN:-frontend.invalid}
+      IDENTITY_UPSTREAM: ${IDENTITY_UPSTREAM:-identity:3000}
+      COMMUNITY_UPSTREAM: ${COMMUNITY_UPSTREAM:-community:3001}
+      CONTENT_UPSTREAM: ${CONTENT_UPSTREAM:-content:3002}
+      PRAYER_UPSTREAM: ${PRAYER_UPSTREAM:-prayer:3003}
+      MONITORING_UPSTREAM: ${MONITORING_UPSTREAM:-grafana:3000}
+      FRONTEND_UPSTREAM: ${FRONTEND_UPSTREAM:-frontend:3000}
+      IDENTITY_STORAGE_UPSTREAM: ${IDENTITY_STORAGE_UPSTREAM:-identity-minio:9000}
+      CONTENT_STORAGE_UPSTREAM: ${CONTENT_STORAGE_UPSTREAM:-content-minio:9000}
+      COMMUNITY_STORAGE_UPSTREAM: ${COMMUNITY_STORAGE_UPSTREAM:-community-minio:9000}
+      PRAYER_STORAGE_UPSTREAM: ${PRAYER_STORAGE_UPSTREAM:-prayer-minio:9000}
+      IDENTITY_STORAGE_BUCKET: ${IDENTITY_STORAGE_BUCKET:-identity}
+      CONTENT_STORAGE_BUCKET: ${CONTENT_STORAGE_BUCKET:-content}
+      COMMUNITY_STORAGE_BUCKET: ${COMMUNITY_STORAGE_BUCKET:-community-private}
+      PRAYER_STORAGE_BUCKET: ${PRAYER_STORAGE_BUCKET:-prayer-assets}
+      CLIENT_MAX_BODY_SIZE: ${CLIENT_MAX_BODY_SIZE:-64m}
+      IDENTITY_STORAGE_MAX_BODY_SIZE: ${IDENTITY_STORAGE_MAX_BODY_SIZE:-10m}
+      CONTENT_STORAGE_MAX_BODY_SIZE: ${CONTENT_STORAGE_MAX_BODY_SIZE:-50m}
+      COMMUNITY_STORAGE_MAX_BODY_SIZE: ${COMMUNITY_STORAGE_MAX_BODY_SIZE:-50m}
+      PRAYER_STORAGE_MAX_BODY_SIZE: ${PRAYER_STORAGE_MAX_BODY_SIZE:-10m}
+      CERTBOT_CERT_NAME: ${CERTBOT_CERT_NAME:-molitvavoina}
+      CERT_RELOAD_INTERVAL: ${CERT_RELOAD_INTERVAL:-60}
+      NGINX_ENVSUBST_FILTER: ^(API_DOMAIN|MONITORING_DOMAIN|FRONTEND_DOMAIN|IDENTITY_UPSTREAM|COMMUNITY_UPSTREAM|CONTENT_UPSTREAM|PRAYER_UPSTREAM|MONITORING_UPSTREAM|FRONTEND_UPSTREAM|IDENTITY_STORAGE_UPSTREAM|CONTENT_STORAGE_UPSTREAM|COMMUNITY_STORAGE_UPSTREAM|PRAYER_STORAGE_UPSTREAM|IDENTITY_STORAGE_BUCKET|CONTENT_STORAGE_BUCKET|COMMUNITY_STORAGE_BUCKET|PRAYER_STORAGE_BUCKET|CLIENT_MAX_BODY_SIZE|IDENTITY_STORAGE_MAX_BODY_SIZE|CONTENT_STORAGE_MAX_BODY_SIZE|COMMUNITY_STORAGE_MAX_BODY_SIZE|PRAYER_STORAGE_MAX_BODY_SIZE)
+    ports:
+      - "${NGINX_BIND_ADDRESS:-0.0.0.0}:${HTTP_PORT:-80}:80"
+      - "${NGINX_BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot_www:/var/www/certbot:ro
+    networks:
+      - molitva
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -q -O - http://127.0.0.1/nginx-health | grep -qx ok",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  certbot-init:
+    <<: [*service-defaults, *certbot-service]
+    restart: "no"
+    environment:
+      <<: *certbot-environment
+    command: ["init"]
+    depends_on:
+      nginx:
+        condition: service_healthy
+    networks:
+      - molitva
+
+  certbot-renew:
+    <<: [*service-defaults, *certbot-service]
+    environment:
+      <<: *certbot-environment
+    command: ["renew"]
+    depends_on:
+      certbot-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "test -x /scripts/certbot.sh"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      - molitva
+
+volumes:
+  letsencrypt:
+  certbot_www:
+
+networks:
+  molitva:
+    external: true
+    name: ${MOLITVA_NETWORK_NAME:-molitva-backend}
