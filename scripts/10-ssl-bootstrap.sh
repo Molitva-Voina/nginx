@@ -5,9 +5,19 @@ cert_base_name="${CERTBOT_CERT_NAME:-molitvavoina}"
 api_domain="${API_DOMAIN:-api.molitvavoina.ru}"
 monitoring_domain="${MONITORING_DOMAIN:-monitoring.molitvavoina.ru}"
 frontend_domain="${FRONTEND_DOMAIN:-frontend.invalid}"
+legacy_site_domain="${LEGACY_SITE_DOMAIN:-xn--80aaeb1adqhpdf8b.xn--p1ai}"
+legacy_redirect_domain="${LEGACY_REDIRECT_DOMAIN:-molitvamira.ru}"
+media_domain="${MEDIA_DOMAIN:-media.molitvavoina.ru}"
+net_domain="${NET_DOMAIN:-net.molitvavoina.ru}"
+test_domain="${TEST_DOMAIN:-test.molitvavoina.ru}"
 api_cert_name="${cert_base_name}-api"
 monitoring_cert_name="${cert_base_name}-monitoring"
 frontend_cert_name="${cert_base_name}-frontend"
+legacy_site_cert_name="${cert_base_name}-legacy-site"
+legacy_redirect_cert_name="${cert_base_name}-legacy-redirect"
+media_cert_name="${cert_base_name}-media"
+net_cert_name="${cert_base_name}-net"
+test_cert_name="${cert_base_name}-test"
 identity_storage_bucket="${IDENTITY_STORAGE_BUCKET:-identity}"
 content_storage_bucket="${CONTENT_STORAGE_BUCKET:-content}"
 community_storage_bucket="${COMMUNITY_STORAGE_BUCKET:-community-private}"
@@ -16,13 +26,14 @@ reload_interval="${CERT_RELOAD_INTERVAL:-60}"
 runtime_root=/etc/nginx/certs
 shared_live_dir="/etc/letsencrypt/live/${cert_base_name}"
 
-for cert_name in "$cert_base_name" "$api_cert_name" "$monitoring_cert_name" "$frontend_cert_name"; do
+for cert_name in "$cert_base_name" "$api_cert_name" "$monitoring_cert_name" "$frontend_cert_name" \
+  "$legacy_site_cert_name" "$legacy_redirect_cert_name" "$media_cert_name" "$net_cert_name" "$test_cert_name"; do
   case "$cert_name" in
     ''|*[!A-Za-z0-9._-]*) echo "Invalid certificate name" >&2; exit 1 ;;
   esac
 done
 
-case "$api_domain:$monitoring_domain:$frontend_domain" in
+case "$api_domain:$monitoring_domain:$frontend_domain:$legacy_site_domain:$legacy_redirect_domain:$media_domain:$net_domain:$test_domain" in
   *[!A-Za-z0-9.:-]*) echo "Invalid public domain" >&2; exit 1 ;;
 esac
 
@@ -117,6 +128,11 @@ initialize_certificate() {
 initialize_certificate api "$api_cert_name" "$api_domain"
 initialize_certificate monitoring "$monitoring_cert_name" "$monitoring_domain"
 initialize_certificate frontend "$frontend_cert_name" "$frontend_domain"
+initialize_certificate legacy-site "$legacy_site_cert_name" "$legacy_site_domain"
+initialize_certificate legacy-redirect "$legacy_redirect_cert_name" "$legacy_redirect_domain"
+initialize_certificate media "$media_cert_name" "$media_domain"
+initialize_certificate net "$net_cert_name" "$net_domain"
+initialize_certificate test "$test_cert_name" "$test_domain"
 
 (
   while sleep "$reload_interval"; do
@@ -124,6 +140,11 @@ initialize_certificate frontend "$frontend_cert_name" "$frontend_domain"
     install_certificate api "$api_cert_name" && changed=1 || true
     install_certificate monitoring "$monitoring_cert_name" && changed=1 || true
     install_certificate frontend "$frontend_cert_name" && changed=1 || true
+    install_certificate legacy-site "$legacy_site_cert_name" && changed=1 || true
+    install_certificate legacy-redirect "$legacy_redirect_cert_name" && changed=1 || true
+    install_certificate media "$media_cert_name" && changed=1 || true
+    install_certificate net "$net_cert_name" && changed=1 || true
+    install_certificate test "$test_cert_name" && changed=1 || true
     if [ "$changed" = "1" ]; then
       nginx -s reload || true
     fi

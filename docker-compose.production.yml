@@ -1,5 +1,26 @@
 services:
   nginx:
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    group_add:
+      - "33"
+    volumes:
+      - type: bind
+        source: /var/www/molitvavoina/data/www
+        target: /srv/legacy-web
+        read_only: true
+      - type: bind
+        source: /var/run/net.molitvavoina.ru.sock
+        target: /run/legacy-fpm/net.sock
+        read_only: true
+      - type: bind
+        source: /var/run/test.molitvavoina.ru.sock
+        target: /run/legacy-fpm/test.sock
+        read_only: true
+      - type: bind
+        source: /var/run/xn--80aaeb1adqhpdf8b.xn--p1ai.sock
+        target: /run/legacy-fpm/site.sock
+        read_only: true
     environment:
       API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN}
       MONITORING_DOMAIN: ${MONITORING_DOMAIN:?set MONITORING_DOMAIN}

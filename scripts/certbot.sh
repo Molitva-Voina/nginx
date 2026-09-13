@@ -5,10 +5,20 @@ mode="${1:-}"
 api_domain="${API_DOMAIN:-api.molitvavoina.ru}"
 monitoring_domain="${MONITORING_DOMAIN:-monitoring.molitvavoina.ru}"
 frontend_domain="${FRONTEND_DOMAIN:-frontend.invalid}"
+legacy_site_domain="${LEGACY_SITE_DOMAIN:-xn--80aaeb1adqhpdf8b.xn--p1ai}"
+legacy_redirect_domain="${LEGACY_REDIRECT_DOMAIN:-molitvamira.ru}"
+media_domain="${MEDIA_DOMAIN:-media.molitvavoina.ru}"
+net_domain="${NET_DOMAIN:-net.molitvavoina.ru}"
+test_domain="${TEST_DOMAIN:-test.molitvavoina.ru}"
 cert_base_name="${CERTBOT_CERT_NAME:-molitvavoina}"
 api_cert_name="${cert_base_name}-api"
 monitoring_cert_name="${cert_base_name}-monitoring"
 frontend_cert_name="${cert_base_name}-frontend"
+legacy_site_cert_name="${cert_base_name}-legacy-site"
+legacy_redirect_cert_name="${cert_base_name}-legacy-redirect"
+media_cert_name="${cert_base_name}-media"
+net_cert_name="${cert_base_name}-net"
+test_cert_name="${cert_base_name}-test"
 email="${CERTBOT_EMAIL:-}"
 staging="${CERTBOT_STAGING:-0}"
 retry_interval="${CERTBOT_RETRY_INTERVAL:-60}"
@@ -19,13 +29,14 @@ case "$mode" in
   *) echo "Usage: certbot.sh init|renew" >&2; exit 2 ;;
 esac
 
-for cert_name in "$cert_base_name" "$api_cert_name" "$monitoring_cert_name" "$frontend_cert_name"; do
+for cert_name in "$cert_base_name" "$api_cert_name" "$monitoring_cert_name" "$frontend_cert_name" \
+  "$legacy_site_cert_name" "$legacy_redirect_cert_name" "$media_cert_name" "$net_cert_name" "$test_cert_name"; do
   case "$cert_name" in
     ''|*[!A-Za-z0-9._-]*) echo "Invalid certificate name" >&2; exit 1 ;;
   esac
 done
 
-case "$api_domain:$monitoring_domain:$frontend_domain" in
+case "$api_domain:$monitoring_domain:$frontend_domain:$legacy_site_domain:$legacy_redirect_domain:$media_domain:$net_domain:$test_domain" in
   *[!A-Za-z0-9.:-]*) echo "Invalid public domain" >&2; exit 1 ;;
 esac
 
@@ -77,6 +88,11 @@ ensure_all_certificates() {
   if [ "$frontend_domain" != "frontend.invalid" ]; then
     ensure_certificate "$frontend_cert_name" "$frontend_domain"
   fi
+  ensure_certificate "$legacy_site_cert_name" "$legacy_site_domain"
+  ensure_certificate "$legacy_redirect_cert_name" "$legacy_redirect_domain"
+  ensure_certificate "$media_cert_name" "$media_domain"
+  ensure_certificate "$net_cert_name" "$net_domain"
+  ensure_certificate "$test_cert_name" "$test_domain"
 }
 
 wait_for_next_cycle() {

@@ -10,6 +10,12 @@ A frontend virtual host is already prepared. Until its real domain is known it
 uses the non-routable `frontend.invalid` placeholder and does not add that name
 to the Let's Encrypt request.
 
+The production override also preserves the legacy FastPanel sites while they
+are being rewritten. Their document roots are mounted read-only, only the three
+required PHP-FPM sockets are exposed to nginx, and the media/Janus processes are
+reached through Docker's host gateway. No host runtime directory or Docker
+socket is mounted into the container.
+
 ## Prerequisites
 
 - DNS `A`/`AAAA` records for `api.molitvavoina.ru` and
@@ -54,6 +60,21 @@ remove the staging certificate volume, and restart the stack for production.
 | Media/SFU            | external         | served directly by `https://media.molitvavoina.ru`                                  |
 | Media callback       | `prayer:3003`    | exact path `/internal/v1/media/record`; JSON password is verified by Prayer         |
 | Grafana              | `grafana:3000`   | all requests on `monitoring.molitvavoina.ru`                                        |
+
+## Legacy compatibility hosts
+
+| Public host | Compatibility target |
+| --- | --- |
+| `molitvavoina.ru` | redirects to `xn--80aaeb1adqhpdf8b.xn--p1ai` |
+| `molitvamira.ru` | redirects to `xn--80aaeb1adqhpdf8b.xn--p1ai` |
+| `xn--80aaeb1adqhpdf8b.xn--p1ai` | read-only legacy files plus its dedicated PHP-FPM socket |
+| `media.molitvavoina.ru` | host media backend on port `8080`; `/janus` uses `8188` |
+| `net.molitvavoina.ru` | host application on port `3004`, with legacy static/PHP handling |
+| `test.molitvavoina.ru` | read-only legacy files plus its dedicated PHP-FPM socket |
+
+Each host receives a dedicated Let's Encrypt certificate. The bind mounts and
+numeric `www-data` group in `docker-compose.production.yml` are intentionally
+specific to the existing production host and are validated before cutover.
 
 ## Object storage
 

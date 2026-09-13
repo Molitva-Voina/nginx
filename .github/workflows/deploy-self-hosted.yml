@@ -28,8 +28,16 @@ jobs:
           env_file="$deploy_root/config/.env.prod"
           release_dir="$deploy_root/releases/services/$service/$GITHUB_SHA"
           current="$deploy_root/repositories/$service"
+          previous_release="$(readlink -f "$current" 2>/dev/null || true)"
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ -f "$env_file" ]] || { echo "Missing $env_file" >&2; exit 1; }
+          [[ -d /var/www/molitvavoina/data/www ]] || { echo "Missing legacy web root" >&2; exit 1; }
+          for socket in \
+            /var/run/net.molitvavoina.ru.sock \
+            /var/run/test.molitvavoina.ru.sock \
+            /var/run/xn--80aaeb1adqhpdf8b.xn--p1ai.sock; do
+            [[ -S "$socket" ]] || { echo "Missing PHP-FPM socket: $socket" >&2; exit 1; }
+          done
 
           if [[ ! -f "$release_dir/.release-ready" ]]; then
             [[ ! -e "$release_dir" ]] || { echo "Incomplete release exists: $release_dir" >&2; exit 1; }
@@ -49,23 +57,42 @@ jobs:
           "${compose[@]}" build
 
           host_nginx_active=false
+          cutover_started=false
           if systemctl is-active --quiet nginx 2>/dev/null; then
             sudo -n true
             sudo -n systemctl stop nginx
             host_nginx_active=true
           fi
-          restore_host_nginx() {
+          restore_on_failure() {
             status=$?
+            if (( status != 0 )) && [[ "$cutover_started" == true ]] \
+              && [[ -n "$previous_release" && -f "$previous_release/.release-ready" ]]; then
+              echo "Deployment failed; restoring Nginx release $previous_release" >&2
+              previous_compose=(docker compose --env-file "$env_file" \
+                --project-directory "$previous_release" \
+                -f "$previous_release/docker-compose.yml" \
+                -f "$previous_release/docker-compose.production.yml")
+              "${previous_compose[@]}" build || true
+              "${previous_compose[@]}" up -d --remove-orphans --wait --wait-timeout 600 || true
+            fi
             if (( status != 0 )) && [[ "$host_nginx_active" == true ]]; then
               sudo -n systemctl start nginx || true
             fi
             return "$status"
           }
-          trap restore_host_nginx EXIT
+          trap restore_on_failure EXIT
 
+          cutover_started=true
           "${compose[@]}" up -d --remove-orphans --wait --wait-timeout 600
+          "${compose[@]}" exec -T nginx nginx -t
           curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://api.molitvavoina.ru/health >/dev/null
           curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://monitoring.molitvavoina.ru/api/health >/dev/null
+          curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://xn--80aaeb1adqhpdf8b.xn--p1ai/ >/dev/null
+          redirect_location="$(curl --fail --show-error --silent --head https://molitvavoina.ru/ | tr -d '\r' | awk 'tolower($1)=="location:" { print $2 }')"
+          [[ "$redirect_location" == "https://xn--80aaeb1adqhpdf8b.xn--p1ai/" ]] || {
+            echo "Unexpected frontend redirect: $redirect_location" >&2
+            exit 1
+          }
           if [[ "$host_nginx_active" == true ]]; then
             sudo -n systemctl disable nginx
           fi

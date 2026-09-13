@@ -1,0 +1,184 @@
+# Compatibility vhosts for the applications formerly published by FastPanel.
+# Public TLS terminates here; host files and PHP-FPM sockets are mounted read-only.
+
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  http2 on;
+  server_name ${LEGACY_REDIRECT_DOMAIN};
+
+  ssl_certificate /etc/nginx/certs/legacy-redirect/fullchain.pem;
+  ssl_certificate_key /etc/nginx/certs/legacy-redirect/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  return 301 https://${LEGACY_SITE_DOMAIN}$request_uri;
+}
+
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  http2 on;
+  server_name ${LEGACY_SITE_DOMAIN};
+
+  ssl_certificate /etc/nginx/certs/legacy-site/fullchain.pem;
+  ssl_certificate_key /etc/nginx/certs/legacy-site/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+
+  root /srv/legacy-web/${LEGACY_SITE_DOMAIN};
+  index index.php index.html;
+  set $legacy_host_root /var/www/molitvavoina/data/www/${LEGACY_SITE_DOMAIN};
+
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+  rewrite ^/robots\.txt$ /robots.php last;
+  rewrite ^/sitemap\.xml$ /sitemap.php last;
+
+  location / {
+    rewrite ^/(.*)\.php/?$ /$1 permanent;
+    rewrite ^(/[^/]+)/$ $1.php last;
+    try_files $uri $uri/ /404/;
+  }
+
+  location ~ \.php$ {
+    try_files $uri =404;
+    include /etc/nginx/snippets/legacy-fastcgi.conf;
+    fastcgi_pass unix:/run/legacy-fpm/site.sock;
+  }
+
+  location ~* ^.+\.(jpg|jpeg|gif|png|svg|js|css|mp3|ogg|mpeg|avi|zip|gz|bz2|rar|swf|ico|7z|doc|docx|map|otf|pdf|ttf|tif|txt|wav|webp|woff|woff2|xls|xlsx|xml)$ {
+    try_files $uri =404;
+  }
+
+  location ~ /\. {
+    deny all;
+  }
+}
+
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  http2 on;
+  server_name ${MEDIA_DOMAIN};
+
+  ssl_certificate /etc/nginx/certs/media/fullchain.pem;
+  ssl_certificate_key /etc/nginx/certs/media/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+
+  root /srv/legacy-web/${MEDIA_DOMAIN};
+  client_max_body_size ${CLIENT_MAX_BODY_SIZE};
+
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+  location ^~ /janus {
+    proxy_pass http://${LEGACY_HOST_GATEWAY}:8188;
+    include /etc/nginx/snippets/proxy-common.conf;
+  }
+
+  location / {
+    proxy_pass http://${LEGACY_HOST_GATEWAY}:8080;
+    include /etc/nginx/snippets/proxy-common.conf;
+  }
+
+  location ~* ^.+\.(jpg|jpeg|gif|png|svg|js|css|mp3|ogg|mpeg|avi|zip|gz|bz2|rar|swf|ico|7z|doc|docx|map|otf|pdf|ttf|tif|txt|wav|webp|woff|woff2|xls|xlsx|xml)$ {
+    try_files $uri @media_backend;
+  }
+
+  location @media_backend {
+    proxy_pass http://${LEGACY_HOST_GATEWAY}:8080;
+    include /etc/nginx/snippets/proxy-common.conf;
+  }
+}
+
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  http2 on;
+  server_name ${NET_DOMAIN};
+
+  ssl_certificate /etc/nginx/certs/net/fullchain.pem;
+  ssl_certificate_key /etc/nginx/certs/net/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+
+  root /srv/legacy-web/${NET_DOMAIN};
+  set $legacy_host_root /var/www/molitvavoina/data/www/${NET_DOMAIN};
+
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+  location / {
+    proxy_pass http://${LEGACY_HOST_GATEWAY}:3004;
+    include /etc/nginx/snippets/proxy-common.conf;
+  }
+
+  location ~ \.php$ {
+    try_files $uri =404;
+    include /etc/nginx/snippets/legacy-fastcgi.conf;
+    fastcgi_pass unix:/run/legacy-fpm/net.sock;
+  }
+
+  location ~* ^.+\.(jpg|jpeg|gif|png|svg|js|css|mp3|ogg|mpeg|avi|zip|gz|bz2|rar|swf|ico|7z|doc|docx|map|otf|pdf|ttf|tif|txt|wav|webp|woff|woff2|xls|xlsx|xml)$ {
+    try_files $uri $uri/ @net_fallback;
+  }
+
+  location @net_fallback {
+    include /etc/nginx/fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $legacy_host_root/index.php;
+    fastcgi_param DOCUMENT_ROOT $legacy_host_root;
+    fastcgi_param SCRIPT_NAME /index.php;
+    fastcgi_param HTTPS on;
+    fastcgi_param HTTP_PROXY "";
+    fastcgi_pass unix:/run/legacy-fpm/net.sock;
+  }
+
+  location ~ /\. {
+    deny all;
+  }
+}
+
+server {
+  listen 443 ssl;
+  listen [::]:443 ssl;
+  http2 on;
+  server_name ${TEST_DOMAIN};
+
+  ssl_certificate /etc/nginx/certs/test/fullchain.pem;
+  ssl_certificate_key /etc/nginx/certs/test/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+
+  root /srv/legacy-web/${TEST_DOMAIN};
+  index index.php index.html;
+  set $legacy_host_root /var/www/molitvavoina/data/www/${TEST_DOMAIN};
+
+  add_header Strict-Transport-Security "max-age=31536000" always;
+  add_header X-Content-Type-Options nosniff always;
+  add_header Referrer-Policy strict-origin-when-cross-origin always;
+
+  rewrite ^/robots\.txt$ /robots.php last;
+  rewrite ^/sitemap\.xml$ /sitemap.php last;
+
+  location / {
+    rewrite ^/(.*)\.php/?$ /$1 permanent;
+    rewrite ^(/[^/]+)/$ $1.php last;
+    try_files $uri $uri/ /404/;
+  }
+
+  location ~ \.php$ {
+    try_files $uri =404;
+    include /etc/nginx/snippets/legacy-fastcgi.conf;
+    fastcgi_pass unix:/run/legacy-fpm/test.sock;
+  }
+
+  location ~* ^.+\.(jpg|jpeg|gif|png|svg|js|css|mp3|ogg|mpeg|avi|zip|gz|bz2|rar|swf|ico|7z|doc|docx|map|otf|pdf|ttf|tif|txt|wav|webp|woff|woff2|xls|xlsx|xml)$ {
+    try_files $uri $uri/ /404/;
+  }
+
+  location ~ /\. {
+    deny all;
+  }
+}
