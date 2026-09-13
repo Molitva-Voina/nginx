@@ -1,21 +1,26 @@
 #!/bin/sh
 set -eu
 
-cert_name="${CERTBOT_CERT_NAME:-molitvavoina}"
+cert_base_name="${CERTBOT_CERT_NAME:-molitvavoina}"
 api_domain="${API_DOMAIN:-api.molitvavoina.ru}"
 monitoring_domain="${MONITORING_DOMAIN:-monitoring.molitvavoina.ru}"
 frontend_domain="${FRONTEND_DOMAIN:-frontend.invalid}"
+api_cert_name="${cert_base_name}-api"
+monitoring_cert_name="${cert_base_name}-monitoring"
+frontend_cert_name="${cert_base_name}-frontend"
 identity_storage_bucket="${IDENTITY_STORAGE_BUCKET:-identity}"
 content_storage_bucket="${CONTENT_STORAGE_BUCKET:-content}"
 community_storage_bucket="${COMMUNITY_STORAGE_BUCKET:-community-private}"
 prayer_storage_bucket="${PRAYER_STORAGE_BUCKET:-prayer-assets}"
 reload_interval="${CERT_RELOAD_INTERVAL:-60}"
-runtime_dir=/etc/nginx/certs
-live_dir="/etc/letsencrypt/live/${cert_name}"
+runtime_root=/etc/nginx/certs
+shared_live_dir="/etc/letsencrypt/live/${cert_base_name}"
 
-case "$cert_name" in
-  ''|*[!A-Za-z0-9._-]*) echo "Invalid CERTBOT_CERT_NAME" >&2; exit 1 ;;
-esac
+for cert_name in "$cert_base_name" "$api_cert_name" "$monitoring_cert_name" "$frontend_cert_name"; do
+  case "$cert_name" in
+    ''|*[!A-Za-z0-9._-]*) echo "Invalid certificate name" >&2; exit 1 ;;
+  esac
+done
 
 case "$api_domain:$monitoring_domain:$frontend_domain" in
   *[!A-Za-z0-9.:-]*) echo "Invalid public domain" >&2; exit 1 ;;
@@ -42,40 +47,85 @@ case "$reload_interval" in
   0) echo "CERT_RELOAD_INTERVAL must be greater than zero" >&2; exit 1 ;;
 esac
 
-mkdir -p "$runtime_dir"
+mkdir -p "$runtime_root"
 
-install_real_certificate() {
-  [ -s "$live_dir/fullchain.pem" ] && [ -s "$live_dir/privkey.pem" ] || return 1
-  cp "$live_dir/fullchain.pem" "$runtime_dir/fullchain.pem.next"
-  cp "$live_dir/privkey.pem" "$runtime_dir/privkey.pem.next"
-  chmod 0644 "$runtime_dir/fullchain.pem.next"
-  chmod 0600 "$runtime_dir/privkey.pem.next"
-  mv -f "$runtime_dir/fullchain.pem.next" "$runtime_dir/fullchain.pem"
-  mv -f "$runtime_dir/privkey.pem.next" "$runtime_dir/privkey.pem"
+certificate_source_dir() {
+  dedicated_live_dir="/etc/letsencrypt/live/$1"
+
+  if [ -s "$dedicated_live_dir/fullchain.pem" ] && [ -s "$dedicated_live_dir/privkey.pem" ]; then
+    printf '%s\n' "$dedicated_live_dir"
+    return 0
+  fi
+
+  # Keep serving the existing valid SAN certificate during the first migration
+  # start, until Certbot has issued the new per-domain certificate.
+  if [ -s "$shared_live_dir/fullchain.pem" ] && [ -s "$shared_live_dir/privkey.pem" ]; then
+    printf '%s\n' "$shared_live_dir"
+    return 0
+  fi
+
+  return 1
 }
 
-if ! install_real_certificate; then
-  certificate_sans="DNS:${api_domain},DNS:${monitoring_domain}"
-  if [ "$frontend_domain" != "frontend.invalid" ]; then
-    certificate_sans="${certificate_sans},DNS:${frontend_domain}"
+install_certificate() {
+  role="$1"
+  cert_name="$2"
+  target_dir="$runtime_root/$role"
+  source_dir="$(certificate_source_dir "$cert_name")" || return 1
+
+  mkdir -p "$target_dir"
+  if [ -s "$target_dir/fullchain.pem" ] && [ -s "$target_dir/privkey.pem" ] &&
+     cmp -s "$source_dir/fullchain.pem" "$target_dir/fullchain.pem" &&
+     cmp -s "$source_dir/privkey.pem" "$target_dir/privkey.pem"; then
+    return 1
   fi
+
+  cp "$source_dir/fullchain.pem" "$target_dir/fullchain.pem.next"
+  cp "$source_dir/privkey.pem" "$target_dir/privkey.pem.next"
+  chmod 0644 "$target_dir/fullchain.pem.next"
+  chmod 0600 "$target_dir/privkey.pem.next"
+  mv -f "$target_dir/fullchain.pem.next" "$target_dir/fullchain.pem"
+  mv -f "$target_dir/privkey.pem.next" "$target_dir/privkey.pem"
+}
+
+generate_temporary_certificate() {
+  role="$1"
+  domain="$2"
+  target_dir="$runtime_root/$role"
+
+  mkdir -p "$target_dir"
   openssl req -x509 -nodes -newkey rsa:2048 -days 1 \
-    -keyout "$runtime_dir/privkey.pem" \
-    -out "$runtime_dir/fullchain.pem" \
-    -subj "/CN=${api_domain}" \
-    -addext "subjectAltName=${certificate_sans}" >/dev/null 2>&1
-  chmod 0600 "$runtime_dir/privkey.pem"
-  chmod 0644 "$runtime_dir/fullchain.pem"
-fi
+    -keyout "$target_dir/privkey.pem" \
+    -out "$target_dir/fullchain.pem" \
+    -subj "/CN=${domain}" \
+    -addext "subjectAltName=DNS:${domain}" >/dev/null 2>&1
+  chmod 0600 "$target_dir/privkey.pem"
+  chmod 0644 "$target_dir/fullchain.pem"
+}
+
+initialize_certificate() {
+  role="$1"
+  cert_name="$2"
+  domain="$3"
+
+  if ! install_certificate "$role" "$cert_name"; then
+    [ -s "$runtime_root/$role/fullchain.pem" ] && [ -s "$runtime_root/$role/privkey.pem" ] ||
+      generate_temporary_certificate "$role" "$domain"
+  fi
+}
+
+initialize_certificate api "$api_cert_name" "$api_domain"
+initialize_certificate monitoring "$monitoring_cert_name" "$monitoring_domain"
+initialize_certificate frontend "$frontend_cert_name" "$frontend_domain"
 
 (
   while sleep "$reload_interval"; do
-    [ -s "$live_dir/fullchain.pem" ] && [ -s "$live_dir/privkey.pem" ] || continue
-    if ! cmp -s "$live_dir/fullchain.pem" "$runtime_dir/fullchain.pem" || \
-       ! cmp -s "$live_dir/privkey.pem" "$runtime_dir/privkey.pem"; then
-      if install_real_certificate; then
-        nginx -s reload || true
-      fi
+    changed=0
+    install_certificate api "$api_cert_name" && changed=1 || true
+    install_certificate monitoring "$monitoring_cert_name" && changed=1 || true
+    install_certificate frontend "$frontend_cert_name" && changed=1 || true
+    if [ "$changed" = "1" ]; then
+      nginx -s reload || true
     fi
   done
 ) &

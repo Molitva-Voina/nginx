@@ -2,8 +2,9 @@
 
 Docker Compose gateway for the Molitva backend. It publishes the API and four
 isolated S3 backends below `api.molitvavoina.ru`, and Grafana at
-`monitoring.molitvavoina.ru`. It redirects HTTP to HTTPS, obtains one Let's Encrypt
-certificate for the two configured public names and renews it automatically.
+`monitoring.molitvavoina.ru`. It redirects HTTP to HTTPS, obtains a separate
+Let's Encrypt certificate for every configured public name and renews them
+automatically.
 
 A frontend virtual host is already prepared. Until its real domain is known it
 uses the non-routable `frontend.invalid` placeholder and does not add that name
@@ -31,12 +32,13 @@ Copy `.env.example` to `.env` only when defaults need to be changed. Setting
 docker compose up -d --build
 ```
 
-On a clean installation nginx first starts with a one-day self-signed
-placeholder. The `certbot-init` service then obtains the real certificate via
-the shared webroot. Nginx detects it and reloads automatically. The
-`certbot-renew` service checks twice a day and Certbot renews certificates when
-they enter the renewal window. If certificate files disappear, it issues them
-again; missing files are detected at the shorter retry interval.
+On a clean installation nginx first starts with one-day self-signed
+placeholders. The `certbot-init` service then obtains dedicated certificates
+for the API, monitoring and, when enabled, frontend domains via the shared
+webroot. During migration from the former combined SAN certificate, nginx keeps
+serving that valid certificate until every dedicated certificate is ready.
+Nginx detects replacements and reloads automatically. The `certbot-renew`
+service checks twice a day and keeps each certificate renewed.
 
 For a rate-limit-safe test, set `CERTBOT_STAGING=1`. Change it back to `0`,
 remove the staging certificate volume, and restart the stack for production.
@@ -106,9 +108,9 @@ FRONTEND_UPSTREAM=frontend:3000
 ```
 
 Then apply the change with `docker compose up -d --build`. The frontend vhost
-will start proxying immediately, while `certbot-init` automatically expands the
-existing certificate to include the new domain. Its DNS record and ports 80/443
-must already point to this server before applying the change.
+will start proxying immediately, while `certbot-init` automatically obtains its
+dedicated certificate. Its DNS record and ports 80/443 must already point to
+this server before applying the change.
 
 ## Operations
 
