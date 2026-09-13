@@ -113,6 +113,8 @@ server {
 
   location / {
     proxy_pass http://${LEGACY_HOST_GATEWAY}:3004;
+    proxy_intercept_errors on;
+    error_page 502 503 504 = @net_fallback;
     include /etc/nginx/snippets/proxy-common.conf;
   }
 

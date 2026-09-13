@@ -3,6 +3,8 @@ map $http_upgrade $connection_upgrade {
   '' close;
 }
 
+server_tokens off;
+
 # Deliberately omits query strings and authorization headers so presigned S3
 # credentials never reach the gateway access log.
 log_format storage_safe '$remote_addr - $host [$time_local] '
