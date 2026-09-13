@@ -33,6 +33,7 @@ jobs:
           docker compose --env-file .env.example \
             -f docker-compose.yml -f docker-compose.production.yml config --quiet
           docker compose --env-file .env.example -f docker-compose.yml build nginx
+          docker network inspect molitva-backend >/dev/null 2>&1 || docker network create molitva-backend
           docker compose --env-file .env.example -f docker-compose.yml \
             run --rm --no-deps -e LEGACY_HOST_GATEWAY=127.0.0.1 nginx nginx -t
 
