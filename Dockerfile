@@ -12,3 +12,4 @@ RUN apk add --no-cache openssl \
     && printf 'disabled:!\n' > /run/secrets/db_admin_htpasswd
 
 COPY --chmod=0755 scripts/10-ssl-bootstrap.sh /docker-entrypoint.d/10-ssl-bootstrap.sh
+COPY --chmod=0755 scripts/15-db-admin-secret.sh /docker-entrypoint.d/15-db-admin-secret.sh

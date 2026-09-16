@@ -38,8 +38,8 @@ services:
       CERTBOT_EMAIL: ${CERTBOT_EMAIL:?set CERTBOT_EMAIL}
     secrets:
       - source: db_admin_htpasswd
-        target: db_admin_htpasswd
-        mode: 0444
+        target: db_admin_htpasswd_source
+        mode: 0400
 
   adminer:
     ports: !reset []
