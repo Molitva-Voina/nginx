@@ -100,6 +100,13 @@ jobs:
           "${compose[@]}" ps
           curl --fail --show-error --silent --retry 12 --retry-delay 5 --retry-all-errors \
             https://api.molitvavoina.ru/health >/dev/null
+          db_admin_status="$(curl --show-error --silent --output /dev/null --write-out '%{http_code}' \
+            --retry 12 --retry-delay 5 --retry-all-errors \
+            https://api.molitvavoina.ru/db/)"
+          [[ "$db_admin_status" == "401" ]] || {
+            echo "Database administration endpoint returned HTTP $db_admin_status instead of 401" >&2
+            exit 1
+          }
           curl --fail --show-error --silent --retry 12 --retry-delay 5 --retry-all-errors \
             https://monitoring.molitvavoina.ru/api/health >/dev/null
           printf '%s\n' "$commit_sha" > "$deploy_root/state/$service.sha"

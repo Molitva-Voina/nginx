@@ -8,6 +8,7 @@ RUN apk add --no-cache openssl \
          legacy_group=legacy-www-data; \
        fi \
     && addgroup nginx "$legacy_group" \
-    && mkdir -p /run/legacy-fpm
+    && mkdir -p /run/legacy-fpm /run/secrets \
+    && printf 'disabled:!\n' > /run/secrets/db_admin_htpasswd
 
 COPY --chmod=0755 scripts/10-ssl-bootstrap.sh /docker-entrypoint.d/10-ssl-bootstrap.sh

@@ -6,6 +6,11 @@ isolated S3 backends below `api.molitvavoina.ru`, and Grafana at
 Let's Encrypt certificate for every configured public name and renews them
 automatically.
 
+The same stack runs Adminer at `https://api.molitvavoina.ru/db/`. Adminer has
+no host port and reaches PostgreSQL only over the private `molitva-backend`
+network. The public path is protected first by an nginx password file and then
+by the selected database's own credentials.
+
 A frontend virtual host is already prepared. Until its real domain is known it
 uses the non-routable `frontend.invalid` placeholder and does not add that name
 to the Let's Encrypt request.
@@ -60,6 +65,43 @@ remove the staging certificate volume, and restart the stack for production.
 | Media/SFU            | external         | served directly by `https://media.molitvavoina.ru`                                  |
 | Media callback       | `prayer:3003`    | exact path `/internal/v1/media/record`; JSON password is verified by Prayer         |
 | Grafana              | `grafana:3000`   | all requests on `monitoring.molitvavoina.ru`                                        |
+| Adminer              | `adminer:8080`   | `/db/`, protected by nginx Basic Auth and the database login                         |
+
+## Database administration
+
+Before the first Nginx deployment, create a password file outside Git. The
+example production configuration expects `/opt/molitva/secrets/db-admin.htpasswd`.
+On Debian or Ubuntu, install `apache2-utils` and generate a bcrypt hash:
+
+```sh
+sudo install -d -m 700 /opt/molitva/secrets
+sudo htpasswd -cB /opt/molitva/secrets/db-admin.htpasswd dbadmin
+sudo chown oleg:oleg /opt/molitva/secrets/db-admin.htpasswd
+sudo chmod 600 /opt/molitva/secrets/db-admin.htpasswd
+```
+
+Set `DB_ADMIN_HTPASSWD_FILE` to that absolute path in the server's production
+environment. After deployment, open `https://api.molitvavoina.ru/db/`, pass
+the `dbadmin` prompt, choose a service from the fixed server list, and use its
+database credentials:
+
+| Service | Server | Username | Database | Password variable in `.env.prod` |
+| --- | --- | --- | --- | --- |
+| Identity | `identity-db` | `identity_admin` | `identity` | `IDENTITY_POSTGRES_PASSWORD` |
+| Content | `content-db` | `content` | `content` | `CONTENT_POSTGRES_PASSWORD` |
+| Community | `community-db` | `community` | `community` | `COMMUNITY_POSTGRES_PASSWORD` |
+| Prayer | `prayer-db` | `prayer` | `prayer` | `PRAYER_POSTGRES_PASSWORD` |
+| Notifications | `notifications-db` | `notifications` | `notifications` | `NOTIFICATIONS_POSTGRES_PASSWORD` |
+
+Use a different, long password for the nginx prompt; do not reuse a database
+password. Rotate it by rerunning `htpasswd` and then recreating the nginx
+container so Docker remounts the updated secret:
+
+```sh
+docker compose --env-file /opt/molitva/config/.env.prod \
+  -f docker-compose.yml -f docker-compose.production.yml \
+  up -d --force-recreate nginx
+```
 
 ## Legacy compatibility hosts
 
