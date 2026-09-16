@@ -116,6 +116,8 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    networks:
+      - molitva
     healthcheck:
       test:
         - CMD

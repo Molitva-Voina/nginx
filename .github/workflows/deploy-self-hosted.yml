@@ -85,6 +85,7 @@ jobs:
           cutover_started=true
           "${compose[@]}" up -d --remove-orphans --wait --wait-timeout 600
           "${compose[@]}" exec -T nginx nginx -t
+          "${compose[@]}" exec -T nginx wget -q -O /dev/null http://adminer:8080/
           curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://api.molitvavoina.ru/health >/dev/null
           db_admin_status="$(curl --show-error --silent --output /dev/null --write-out '%{http_code}' \
             --user '__deployment_probe__:invalid' \

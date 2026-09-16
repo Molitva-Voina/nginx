@@ -98,6 +98,7 @@ jobs:
           "${compose[@]}" config --quiet
           "${compose[@]}" up -d --build --remove-orphans --wait --wait-timeout 300
           "${compose[@]}" ps
+          "${compose[@]}" exec -T nginx wget -q -O /dev/null http://adminer:8080/
           curl --fail --show-error --silent --retry 12 --retry-delay 5 --retry-all-errors \
             https://api.molitvavoina.ru/health >/dev/null
           db_admin_status="$(curl --show-error --silent --output /dev/null --write-out '%{http_code}' \
