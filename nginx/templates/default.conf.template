@@ -197,12 +197,19 @@ server {
   }
 
   # Content owns catalog, CMS, legal, contact and asset-management resources.
-  location ~ ^/api/v1/admin/(?:prayer-categories|prayers|library|assets|page-types|seo-domains|pages|legal-documents|contact-channels|contact-requests|email-templates|workflow-events)(?:/|$) {
+  location ~ ^/api/v1/admin/(?:prayer-categories|prayers|library|assets|page-types|seo-domains|pages|page-revisions|legal-documents|contact-channels|contact-requests|email-templates|workflow-events)(?:/|$) {
     proxy_pass http://$content_backend;
     include /etc/nginx/snippets/proxy-common.conf;
   }
 
-  location ~ ^/api/v1/(?:meta|prayer-categories|prayers|library|pages|seo|legal-documents|contact-channels|contact-requests)(?:/|$) {
+  location ~ ^/api/v1/(?:meta|prayer-categories|prayers|library|pages|page-revisions|seo|legal-documents|contact-channels|contact-requests)(?:/|$) {
+    proxy_pass http://$content_backend;
+    include /etc/nginx/snippets/proxy-common.conf;
+  }
+
+  # Content assets expose short-lived public URLs. Keep this route more
+  # specific than Prayer's generic /api/v1/assets ownership below.
+  location ~ ^/api/v1/assets/[^/]+/public-url$ {
     proxy_pass http://$content_backend;
     include /etc/nginx/snippets/proxy-common.conf;
   }
