@@ -95,10 +95,10 @@ jobs:
             exit 1
           }
           curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://monitoring.molitvavoina.ru/api/health >/dev/null
-          curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://molitvavoina.ru/health \
-            | grep -Fq '"service":"site"'
-          curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://molitvavoina.ru/ \
-            | grep -Fq 'Молитва Воина'
+          site_health="$(curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://molitvavoina.ru/health)"
+          grep -Fq '"service":"site"' <<<"$site_health"
+          site_root="$(curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://molitvavoina.ru/)"
+          grep -Fq 'Молитва Воина' <<<"$site_root"
           curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://xn--80aaeb1adqhpdf8b.xn--p1ai/ >/dev/null
           for frontend_origin in \
             https://molitvavoina.ru \
