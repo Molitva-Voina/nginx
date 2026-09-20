@@ -11,9 +11,8 @@ no host port and reaches PostgreSQL only over the private `molitva-backend`
 network. The public path is protected first by an nginx password file and then
 by the selected database's own credentials.
 
-A frontend virtual host is already prepared. Until its real domain is known it
-uses the non-routable `frontend.invalid` placeholder and does not add that name
-to the Let's Encrypt request.
+The primary frontend at `molitvavoina.ru` is proxied to the `frontend:3000`
+service on the shared Docker network.
 
 The production override also preserves the legacy FastPanel sites while they
 are being rewritten. Their document roots are mounted read-only, only the three
@@ -107,7 +106,7 @@ docker compose --env-file /opt/molitva/config/.env.prod \
 
 | Public host | Compatibility target |
 | --- | --- |
-| `molitvavoina.ru` | redirects to `xn--80aaeb1adqhpdf8b.xn--p1ai` |
+| `molitvavoina.ru` | Nuxt frontend at `frontend:3000` |
 | `molitvamira.ru` | redirects to `xn--80aaeb1adqhpdf8b.xn--p1ai` |
 | `xn--80aaeb1adqhpdf8b.xn--p1ai` | read-only legacy files plus its dedicated PHP-FPM socket |
 | `media.molitvavoina.ru` | host media backend on port `8080`; `/janus` uses `8188` |
@@ -161,19 +160,18 @@ absent. Public access to `/internal`, `/api/v1/internal`, `/metrics` and service
 JWKS is blocked at the gateway. The Identity access-token JWKS remains public
 at `/.well-known/jwks.json`.
 
-## Enable the frontend
+## Frontend routing
 
-Set only these values in `.env`:
+Set these values in `.env`:
 
 ```dotenv
-FRONTEND_DOMAIN=example.ru
+FRONTEND_DOMAIN=molitvavoina.ru
 FRONTEND_UPSTREAM=frontend:3000
 ```
 
-Then apply the change with `docker compose up -d --build`. The frontend vhost
-will start proxying immediately, while `certbot-init` automatically obtains its
-dedicated certificate. Its DNS record and ports 80/443 must already point to
-this server before applying the change.
+Deploy the site service before applying the Nginx change. The legacy frontend
+continues to run under `LEGACY_SITE_DOMAIN`; switching the primary domain does
+not stop or remove its files or PHP-FPM process.
 
 ## Operations
 

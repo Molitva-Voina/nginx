@@ -95,30 +95,32 @@ jobs:
             exit 1
           }
           curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://monitoring.molitvavoina.ru/api/health >/dev/null
+          curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://molitvavoina.ru/health \
+            | grep -Fq '"service":"site"'
+          curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://molitvavoina.ru/ \
+            | grep -Fq 'Молитва Воина'
           curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://xn--80aaeb1adqhpdf8b.xn--p1ai/ >/dev/null
-          frontend_origin=https://xn--80aaeb1adqhpdf8b.xn--p1ai
-          for endpoint in \
-            /api/v1/auth/login \
-            /api/v1/meta \
-            /api/v1/sessions \
-            /v1/groups \
-            /identity/__cors_probe__; do
-            cors_headers="$(curl --fail --show-error --silent --dump-header - --output /dev/null \
-              --request OPTIONS \
-              --header "Origin: $frontend_origin" \
-              --header 'Access-Control-Request-Method: GET' \
-              "https://api.molitvavoina.ru$endpoint" | tr -d '\r')"
-            grep -Fqx "access-control-allow-origin: $frontend_origin" \
-              <<<"${cors_headers,,}" || {
-              echo "CORS check failed for $endpoint" >&2
-              exit 1
-            }
+          for frontend_origin in \
+            https://molitvavoina.ru \
+            https://xn--80aaeb1adqhpdf8b.xn--p1ai; do
+            for endpoint in \
+              /api/v1/auth/login \
+              /api/v1/meta \
+              /api/v1/sessions \
+              /v1/groups \
+              /identity/__cors_probe__; do
+              cors_headers="$(curl --fail --show-error --silent --dump-header - --output /dev/null \
+                --request OPTIONS \
+                --header "Origin: $frontend_origin" \
+                --header 'Access-Control-Request-Method: GET' \
+                "https://api.molitvavoina.ru$endpoint" | tr -d '\r')"
+              grep -Fqx "access-control-allow-origin: $frontend_origin" \
+                <<<"${cors_headers,,}" || {
+                echo "CORS check failed for $frontend_origin on $endpoint" >&2
+                exit 1
+              }
+            done
           done
-          redirect_location="$(curl --fail --show-error --silent --head https://molitvavoina.ru/ | tr -d '\r' | awk 'tolower($1)=="location:" { print $2 }')"
-          [[ "$redirect_location" == "https://xn--80aaeb1adqhpdf8b.xn--p1ai/" ]] || {
-            echo "Unexpected frontend redirect: $redirect_location" >&2
-            exit 1
-          }
           if [[ "$host_nginx_active" == true ]]; then
             sudo -n systemctl disable nginx
           fi
