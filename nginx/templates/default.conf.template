@@ -131,14 +131,14 @@ server {
 
   location = /${CONTENT_STORAGE_BUCKET} {
     set $storage_backend ${CONTENT_STORAGE_UPSTREAM};
-    client_max_body_size ${CONTENT_STORAGE_MAX_BODY_SIZE};
+    client_max_body_size 110m;
     access_log /var/log/nginx/access.log storage_safe;
     include /etc/nginx/snippets/storage-proxy.conf;
   }
 
   location ^~ /${CONTENT_STORAGE_BUCKET}/ {
     set $storage_backend ${CONTENT_STORAGE_UPSTREAM};
-    client_max_body_size ${CONTENT_STORAGE_MAX_BODY_SIZE};
+    client_max_body_size 110m;
     access_log /var/log/nginx/access.log storage_safe;
     include /etc/nginx/snippets/storage-proxy.conf;
   }
@@ -320,6 +320,12 @@ server {
     root /var/www/certbot;
     default_type text/plain;
     try_files $uri =404;
+  }
+
+  location = /__library-upload {
+    client_max_body_size 110m;
+    proxy_pass http://$frontend_backend;
+    include /etc/nginx/snippets/proxy-common.conf;
   }
 
   location / {
