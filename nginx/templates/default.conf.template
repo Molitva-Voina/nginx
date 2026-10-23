@@ -172,7 +172,7 @@ server {
   }
 
   # Identity owns authentication, the user profile, dioceses and its admin resources.
-  location ~ ^/api/v1/me/contact-requests(?:/|$) {
+  location ~ ^/api/v1/me/(?:contact-requests|personal-prayers)(?:/|$) {
     proxy_pass http://$content_backend;
     include /etc/nginx/snippets/proxy-common.conf;
   }
