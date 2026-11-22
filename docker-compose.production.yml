@@ -6,6 +6,9 @@ services:
       - "33"
     volumes:
       - type: bind
+        source: /var/log/molitva-nginx
+        target: /var/log/nginx
+      - type: bind
         source: /var/www/molitvavoina/data/www
         target: /srv/legacy-web
         read_only: true

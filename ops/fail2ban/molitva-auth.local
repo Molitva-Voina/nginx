@@ -1,0 +1,10 @@
+[molitva-auth]
+enabled = true
+filter = molitva-auth
+logpath = /var/log/molitva-nginx/auth.log
+backend = auto
+port = http,https
+findtime = 10m
+maxretry = 10
+bantime = 1h
+banaction = iptables-multiport
