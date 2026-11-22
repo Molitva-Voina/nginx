@@ -177,7 +177,7 @@ server {
     include /etc/nginx/snippets/proxy-common.conf;
   }
 
-  location ~ ^/api/v1/(?:auth|me|dioceses)(?:/|$) {
+  location ~ ^/api/v1/(?:auth|me|users|dioceses)(?:/|$) {
     proxy_pass http://$identity_backend;
     include /etc/nginx/snippets/proxy-common.conf;
   }
