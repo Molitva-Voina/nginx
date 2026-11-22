@@ -47,6 +47,35 @@ services:
   adminer:
     ports: !reset []
 
+  fail2ban:
+    image: crazymax/fail2ban:1.1.0
+    restart: unless-stopped
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    environment:
+      TZ: Europe/Moscow
+      F2B_LOG_TARGET: STDOUT
+      F2B_LOG_LEVEL: INFO
+    volumes:
+      - fail2ban_data:/data
+      - /var/log/molitva-nginx:/var/log/molitva-nginx:ro
+      - ./ops/fail2ban/molitva-auth.conf:/data/filter.d/molitva-auth.conf:ro
+      - ./ops/fail2ban/molitva-auth.local:/data/jail.d/molitva-auth.local:ro
+    depends_on:
+      nginx:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "fail2ban-client", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  fail2ban_data:
+
 secrets:
   db_admin_htpasswd:
     file: ${DB_ADMIN_HTPASSWD_FILE:?set DB_ADMIN_HTPASSWD_FILE}

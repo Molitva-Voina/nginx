@@ -8,3 +8,4 @@ findtime = 10m
 maxretry = 10
 bantime = 1h
 banaction = iptables-multiport
+chain = DOCKER-USER

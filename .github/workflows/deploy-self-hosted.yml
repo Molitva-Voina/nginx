@@ -51,21 +51,6 @@ jobs:
           install -d -m 750 "$deploy_root/state" "$deploy_root/repositories"
           exec 9>"$deploy_root/state/deploy.lock"
           flock -w 1800 9
-          sudo -n true
-          sudo -n install -d -m 0750 /var/log/molitva-nginx
-          sudo -n touch /var/log/molitva-nginx/auth.log
-          sudo -n chmod 0640 /var/log/molitva-nginx/auth.log
-          if ! command -v fail2ban-client >/dev/null 2>&1; then
-            sudo -n apt-get update
-            sudo -n env DEBIAN_FRONTEND=noninteractive apt-get install -y fail2ban
-          fi
-          sudo -n install -m 0644 "$release_dir/ops/fail2ban/molitva-auth.conf" \
-            /etc/fail2ban/filter.d/molitva-auth.conf
-          sudo -n install -m 0644 "$release_dir/ops/fail2ban/molitva-auth.local" \
-            /etc/fail2ban/jail.d/molitva-auth.local
-          sudo -n systemctl enable --now fail2ban
-          sudo -n fail2ban-client reload
-          sudo -n fail2ban-client status molitva-auth
           docker network inspect molitva-backend >/dev/null 2>&1 || docker network create molitva-backend
           compose=(docker compose --env-file "$env_file" --project-directory "$release_dir" -f "$release_dir/docker-compose.yml" -f "$release_dir/docker-compose.production.yml")
           "${compose[@]}" config --quiet
@@ -100,6 +85,7 @@ jobs:
           cutover_started=true
           "${compose[@]}" up -d --remove-orphans --wait --wait-timeout 600
           "${compose[@]}" exec -T nginx nginx -t
+          "${compose[@]}" exec -T fail2ban fail2ban-client status molitva-auth
           "${compose[@]}" exec -T nginx wget -q -O /dev/null http://adminer:8080/
           curl --fail --show-error --silent --retry 24 --retry-delay 5 --retry-all-errors https://api.molitvavoina.ru/health >/dev/null
           db_admin_status="$(curl --show-error --silent --output /dev/null --write-out '%{http_code}' \
