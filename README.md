@@ -182,5 +182,24 @@ docker compose exec nginx nginx -t
 docker compose run --rm --entrypoint certbot certbot-renew certificates
 ```
 
+The three legacy PHP-FPM sockets are bind-mounted as individual files. When
+PHP-FPM reloads, it replaces those socket inodes, while an already running
+container remains attached to the old ones and starts returning `502`. Install
+the supplied systemd path unit on a production host so nginx is recreated as
+soon as FastPanel replaces any legacy socket:
+
+```sh
+sudo install -m 0755 scripts/rebind-legacy-fpm-sockets.sh \
+  /usr/local/sbin/molitva-rebind-legacy-fpm-sockets
+sudo install -m 0644 ops/molitva-legacy-fpm-rebind.service \
+  ops/molitva-legacy-fpm-rebind.path /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now molitva-legacy-fpm-rebind.path
+```
+
+The rebind script resolves `/opt/molitva/repositories/nginx`, so it follows the
+current release symlink after every deployment. It validates that all three
+sockets are live before recreating only the nginx service.
+
 Certificate state is stored in the `letsencrypt` named volume. Do not remove
 that volume during ordinary upgrades.

@@ -207,12 +207,12 @@ server {
   }
 
   # Content owns catalog, CMS, legal, contact and asset-management resources.
-  location ~ ^/api/v1/admin/(?:prayer-categories|prayers|library|assets|page-types|seo-domains|pages|page-revisions|legal-documents|contact-channels|contact-requests|email-templates|workflow-events)(?:/|$) {
+  location ~ ^/api/v1/admin/(?:prayer-import-runs|occupations|prayer-categories|prayers|library|assets|page-types|seo-domains|pages|page-revisions|legal-documents|contact-channels|contact-requests|email-templates|workflow-events)(?:/|$) {
     proxy_pass http://$content_backend;
     include /etc/nginx/snippets/proxy-common.conf;
   }
 
-  location ~ ^/api/v1/(?:meta|prayer-categories|prayers|library|pages|page-revisions|seo|legal-documents|contact-channels|contact-requests)(?:/|$) {
+  location ~ ^/api/v1/(?:meta|occupations|prayer-categories|prayers|library|pages|page-revisions|seo|legal-documents|contact-channels|contact-requests)(?:/|$) {
     proxy_pass http://$content_backend;
     include /etc/nginx/snippets/proxy-common.conf;
   }
@@ -334,6 +334,7 @@ server {
 
   location = /__library-upload {
     client_max_body_size 110m;
+    proxy_request_buffering off;
     proxy_pass http://$frontend_backend;
     include /etc/nginx/snippets/proxy-common.conf;
   }

@@ -11,7 +11,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  verify:
+    uses: ./.github/workflows/verify-service.yml
+
   deploy:
+    needs: verify
     runs-on: [self-hosted, Linux, X64, molitva-production]
     timeout-minutes: 45
     environment: production
@@ -28,7 +32,6 @@ jobs:
           env_file="$deploy_root/config/.env.prod"
           release_dir="$deploy_root/releases/services/$service/$GITHUB_SHA"
           current="$deploy_root/repositories/$service"
-          previous_release="$(readlink -f "$current" 2>/dev/null || true)"
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ -f "$env_file" ]] || { echo "Missing $env_file" >&2; exit 1; }
           [[ -d /var/www/molitvavoina/data/www ]] || { echo "Missing legacy web root" >&2; exit 1; }
@@ -51,11 +54,13 @@ jobs:
           install -d -m 750 "$deploy_root/state" "$deploy_root/repositories"
           exec 9>"$deploy_root/state/deploy.lock"
           flock -w 1800 9
+          source "$deploy_root/state/service-inventory.sh"
           docker network inspect molitva-backend >/dev/null 2>&1 || docker network create molitva-backend
           compose=(docker compose --env-file "$env_file" --project-directory "$release_dir" -f "$release_dir/docker-compose.yml" -f "$release_dir/docker-compose.production.yml")
           "${compose[@]}" config --quiet
           "${compose[@]}" build
 
+          previous_release="$(readlink -f "$current" 2>/dev/null || true)"
           host_nginx_active=false
           cutover_started=false
           if systemctl is-active --quiet nginx 2>/dev/null; then
@@ -63,8 +68,8 @@ jobs:
             sudo -n systemctl stop nginx
             host_nginx_active=true
           fi
-          restore_on_failure() {
-            status=$?
+          service_failure() {
+            local status=$1
             if (( status != 0 )) && [[ "$cutover_started" == true ]] \
               && [[ -n "$previous_release" && -f "$previous_release/.release-ready" ]]; then
               echo "Deployment failed; restoring Nginx release $previous_release" >&2
@@ -80,7 +85,6 @@ jobs:
             fi
             return "$status"
           }
-          trap restore_on_failure EXIT
 
           cutover_started=true
           "${compose[@]}" up -d --remove-orphans --wait --wait-timeout 600
@@ -125,7 +129,7 @@ jobs:
           if [[ "$host_nginx_active" == true ]]; then
             sudo -n systemctl disable nginx
           fi
-          trap - EXIT
           "${compose[@]}" ps
+          snapshot_service verified
           ln -sfn "$release_dir" "$current"
           printf '%s\n' "$GITHUB_SHA" > "$deploy_root/state/$service.sha"

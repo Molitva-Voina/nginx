@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch legacy PHP-FPM sockets used by the Molitva nginx gateway
+
+[Path]
+PathChanged=/var/run/net.molitvavoina.ru.sock
+PathChanged=/var/run/test.molitvavoina.ru.sock
+PathChanged=/var/run/xn--80aaeb1adqhpdf8b.xn--p1ai.sock
+Unit=molitva-legacy-fpm-rebind.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Rebind Molitva nginx to recreated legacy PHP-FPM sockets
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=35min
+Restart=on-failure
+RestartSec=30s
+ExecStart=/usr/local/sbin/molitva-rebind-legacy-fpm-sockets
